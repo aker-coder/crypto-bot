@@ -1,0 +1,41 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: crypto-bot-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DATA_DIR=/app/data
+      - DATABASE_URL=${DATABASE_URL:-sqlite+aiosqlite:////app/data/trading.db}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/status', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+
+  # 可選：Cloudflare Quick Tunnel（免購買網域、免開雲端主機 8000 防火牆埠，直接轉出 HTTPS / WSS）
+  # 啟動方式：docker compose --profile tunnel up -d --build
+  # 查看網址：docker compose logs cloudflared | grep trycloudflare.com
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: crypto-bot-tunnel
+    profiles:
+      - tunnel
+    restart: unless-stopped
+    depends_on:
+      - backend
+    command: tunnel --no-autoupdate --url http://backend:8000
